@@ -65,6 +65,14 @@
       .metrics, .details-grid { grid-template-columns: 1fr; }
       article, .panel { padding: 16px; }
     }
+    .workspace-nav { display: flex; flex-wrap: wrap; gap: 8px 20px; margin: 18px 0; }
+    .workspace-nav a { color: var(--green); font-weight: 650; text-underline-offset: 4px; }
+    .section-title { margin: 0 0 12px; }
+    .metrics { grid-template-columns: repeat(auto-fit, minmax(min(100%, 180px), 1fr)); }
+    .metrics article:last-child { background: white; }
+    .metrics .total-card { background: #dcecdf; }
+    .review-summary { cursor: pointer; font-weight: 650; }
+    .review-detail { margin: 8px 0 0; color: var(--muted); }
   </style>
 </head>
 <body>
@@ -83,13 +91,22 @@
       </div>
     </header>
 
-    <section id="results" hidden>
+    <nav class="workspace-nav" aria-label="Dashboard sections">
+      <a href="#results">Overview</a>
+      <a href="#review-panel">Open reviews</a>
+      <a href="#esg-section">ESG claims</a>
+      <a href="#credit-title">Carbon credits</a>
+    </nav>
+
+    <section id="results" aria-labelledby="overview-title" hidden>
+      <h2 id="overview-title" class="section-title">Emissions overview</h2>
       <div class="metrics" aria-label="Emissions totals">
         <article>Scope 1<strong id="scope1"></strong><span class="muted">kg CO₂e</span></article>
         <article>Scope 2<strong id="scope2"></strong><span class="muted">kg CO₂e</span></article>
-        <article>Combined<strong id="combined"></strong><span class="muted">kg CO₂e</span></article>
+        <article class="total-card">Scope 1 + 2<strong id="combined"></strong><span class="muted">kg CO₂e</span></article>
+        <article>Scope 3 freight estimate<strong id="scope3"></strong><span id="scope3-unit" class="muted"></span></article>
       </div>
-      <section class="panel" aria-labelledby="reviews-title">
+      <section id="review-panel" class="panel" aria-labelledby="reviews-title">
         <h2 id="reviews-title">Open reviews</h2>
         <ul id="reviews"></ul>
       </section>
@@ -161,12 +178,50 @@
         element("scope2").textContent = report.scope_2_kg_co2e;
         element("combined").textContent = report.combined_scope_1_and_2_kg_co2e;
 
-        const reviews = report.open_reviews.map(review => `${review.reading_id} — ${review.reason}`);
-        element("reviews").replaceChildren(...(reviews.length ? reviews : ["No open reviews"]).map(text => {
+        const freight = report.scope_3_freight;
+        const estimate = freight?.reporting_period_estimate_kg_co2e;
+        element("scope3").textContent = estimate ?? "Unavailable";
+        element("scope3-unit").textContent = estimate == null ? "" : "kg CO₂e";
+
+        const reasons = {
+          flagged: "Unusual meter reading",
+          supplier_declaration_discrepancy: "Supplier declaration differs from the estimate"
+        };
+        const rows = report.open_reviews.map(review => {
           const row = document.createElement("li");
-          row.textContent = text;
+          const details = document.createElement("details");
+          const summary = document.createElement("summary");
+          const detail = document.createElement("p");
+          const reason = reasons[review.reason] ?? review.reason.replaceAll("_", " ");
+          summary.className = "review-summary";
+          summary.textContent = `${review.reading_id} — ${reason}`;
+          detail.className = "review-detail";
+
+          const supplier = freight?.declarations?.find(
+            item => item.record_id === review.reading_id
+          );
+          const evidence = report.evidence_references?.find(
+            item => item.reading_id === review.reading_id
+          );
+          if (supplier) {
+            detail.textContent = `Estimated ${supplier.estimated_kg_co2e} kg CO₂e. Supplier declared ${supplier.declared_kg_co2e} kg CO₂e.`;
+          } else if (evidence) {
+            detail.textContent = `Scope ${evidence.scope} · Emissions factor ${evidence.factor_id}.`;
+          } else {
+            detail.textContent = `Scope ${review.scope} · ${reason}.`;
+          }
+
+          details.append(summary, detail);
+          row.append(details);
           return row;
-        }));
+        });
+
+        if (!rows.length) {
+          const row = document.createElement("li");
+          row.textContent = "No open reviews";
+          rows.push(row);
+        }
+        element("reviews").replaceChildren(...rows);
         renderESG(report.esg_report);
         element("results").hidden = false;
         if (generate) element("download").hidden = false;
