@@ -35,6 +35,24 @@ jq -e 'select(.review_required == true and .difference_percentage_points == "45.
        | {claim, calculated_reduction_pct, difference_percentage_points, peer_benchmark}' \
   "$output_dir/claim-check.json"
 
+
+printf '\nScreen and prioritize claims from a sample report\n'
+printf '%s\n' \
+  'We reduced Scope 2 emissions by 20%.' \
+  'We increased Scope 2 emissions by 25%.' \
+  'Scope 2 performance improved substantially.' > "$output_dir/esg-report.txt"
+
+python3 -B screen_esg_report.py "$output_dir/esg-report.txt" \
+  "$baseline_bundle" "$current_bundle" "$public_key" |
+  python3 -B rank_esg_findings.py /dev/stdin > "$output_dir/ranked-esg.json"
+
+jq -e 'select(
+  [.findings[].status] == ["discrepancy", "supported", "manual_review"]
+  and .findings[0].review_priority == "priority"
+  and (.findings[1] | has("review_priority") | not)
+  and (.findings[2] | has("review_priority") | not)
+) | .findings' "$output_dir/ranked-esg.json"
+
 printf '\n3. Read the retired credit from Fabric\n'
 (
   cd "$fabric_dir"
