@@ -86,7 +86,7 @@
       <div class="actions">
     <button id="refresh" type="button">Refresh report</button>
     <button id="generate" type="button">Generate demo disclosure</button>
-    <a id="download" class="muted" href="/api/disclosure/download" hidden>Download signed disclosure</a>
+
 
       </div>
     </header>
@@ -96,6 +96,7 @@
       <a href="#review-panel">Open reviews</a>
       <a href="#esg-section">ESG claims</a>
       <a href="#credit-title">Carbon credits</a>
+      <a href="#audit-title">Audit &amp; disclosures</a>
     </nav>
 
     <section id="results" aria-labelledby="overview-title" hidden>
@@ -129,6 +130,14 @@
       <dl id="credit-details"></dl>
     </section>
     </div>
+    <section id="audit-panel" class="panel" aria-labelledby="audit-title" hidden>
+      <h2 id="audit-title">Audit &amp; Disclosures</h2>
+      <p id="audit-status"></p>
+      <p id="audit-snapshot" class="muted"></p>
+      <ul id="audit-rules"></ul>
+      <p id="audit-download-hint" class="muted">Generate a demo disclosure to download its signed bundle.</p>
+      <p><a id="download" href="/api/disclosure/download" hidden>Download signed disclosure</a></p>
+    </section>
   </main>
 
   <script>
@@ -156,6 +165,40 @@
         return row;
       });
       element("esg-findings").replaceChildren(...rows);
+    }
+
+    function renderAudit(report) {
+      const open = report.open_reviews.length;
+      const label = report.status.replaceAll("_", " ");
+      element("audit-status").textContent =
+        `${label.charAt(0).toUpperCase()}${label.slice(1)} · ${open} open ${open === 1 ? "review" : "reviews"}`;
+
+      const screen = report.disclosure_rules_screen;
+      element("audit-snapshot").textContent = screen
+        ? `${screen.company} · Rules snapshot ${screen.rules_snapshot_date}`
+        : "No disclosure screening snapshot is attached.";
+
+      const checks = [
+        ["SEC climate disclosure", screen?.sec_climate_disclosure],
+        ["EU CSRD", screen?.eu_csrd]
+      ];
+      const rows = checks.map(([name, check]) => {
+        const row = document.createElement("li");
+        const heading = document.createElement("strong");
+        heading.textContent = name;
+        row.append(heading);
+        if (check) {
+          const detail = document.createElement("p");
+          detail.className = "review-detail";
+          detail.textContent = `${check.screen_status.replaceAll("_", " ")}. ${check.review_action}`;
+          row.append(detail);
+        } else {
+          row.append(document.createTextNode(" · No screening result"));
+        }
+        return row;
+      });
+      element("audit-rules").replaceChildren(...rows);
+      element("audit-panel").hidden = false;
     }
 
     async function loadReport(generate = false) {
@@ -224,10 +267,15 @@
         element("reviews").replaceChildren(...rows);
         renderESG(report.esg_report);
         element("results").hidden = false;
-        if (generate) element("download").hidden = false;
+        renderAudit(report);
+        if (generate) {
+          element("download").hidden = false;
+          element("audit-download-hint").hidden = true;
+        }
       } catch (error) {
         if (!generate) {
           renderESG(null);
+          element("audit-panel").hidden = true;
           element("results").hidden = true;
           element("period").textContent = "";
         }
