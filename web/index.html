@@ -39,6 +39,12 @@
         <ul id="reviews"></ul>
       </section>
     </section>
+    <section id="esg-section" aria-labelledby="esg-title" hidden>
+      <h2 id="esg-title">ESG Claim Review</h2>
+      <p id="esg-evidence" class="muted"></p>
+      <ul id="esg-findings"></ul>
+    </section>
+
     <section aria-labelledby="credit-title">
       <h2 id="credit-title">Carbon Credits</h2>
       <form id="credit-form">
@@ -53,6 +59,30 @@
 
   <script>
     const element = id => document.getElementById(id);
+
+    function renderESG(report) {
+      element("esg-section").hidden = !report;
+      if (!report) return;
+
+      element("esg-evidence").textContent =
+        `Evidence readings: ${report.baseline_reading_id} → ${report.current_reading_id}`;
+
+      const labels = {
+        discrepancy: "Discrepancy",
+        supported: "Supported",
+        manual_review: "Manual review"
+      };
+      const rows = report.findings.map(finding => {
+        const row = document.createElement("li");
+        const label = finding.review_priority === "priority"
+          ? "Priority discrepancy" : labels[finding.status];
+        const comparison = finding.observed === undefined ? ""
+          : ` (claimed ${finding.claimed} ${finding.unit}, observed ${finding.observed} ${finding.unit})`;
+        row.textContent = `${label}: ${finding.claim}${comparison}`;
+        return row;
+      });
+      element("esg-findings").replaceChildren(...rows);
+    }
 
     async function loadReport(generate = false) {
       element("refresh").disabled = true;
@@ -80,10 +110,12 @@
           row.textContent = text;
           return row;
         }));
+        renderESG(report.esg_report);
         element("results").hidden = false;
         if (generate) element("download").hidden = false;
       } catch (error) {
         if (!generate) {
+          renderESG(null);
           element("results").hidden = true;
           element("period").textContent = "";
         }

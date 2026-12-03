@@ -16,6 +16,16 @@ def serve_dashboard(report_path):
     latest_bundle_path = None
     generation_lock = Lock()
 
+    def load_disclosure(path):
+        report = json.loads(path.read_text(encoding="utf-8"))
+        try:
+            esg_report = json.loads(
+                path.with_name("ranked-esg.json").read_text(encoding="utf-8")
+            )
+        except FileNotFoundError:
+            esg_report = None
+        return {**report, "esg_report": esg_report}
+
     class DashboardHandler(BaseHTTPRequestHandler):
         def do_GET(self):
             if self.path.startswith("/api/credits/"):
@@ -26,7 +36,7 @@ def serve_dashboard(report_path):
                 self.respond(200, "text/html; charset=utf-8", page.read_bytes())
             elif self.path == "/api/disclosure":
                 try:
-                    report = json.loads(latest_report_path.read_text(encoding="utf-8"))
+                    report = load_disclosure(latest_report_path)
                 except (OSError, ValueError):
                     self.respond(503, "application/json", b'{"error":"Disclosure unavailable"}')
                     return
@@ -135,7 +145,7 @@ exec peer chaincode query -C carboncredits -n carboncredits -c "$1"
                 if len(outputs) != 1 or "PASS: exam demo completed" not in completed.stdout:
                     raise ValueError("Demo did not report a completed output")
                 candidate = Path(outputs[0]) / "disclosure.json"
-                report = json.loads(candidate.read_text(encoding="utf-8"))
+                report = load_disclosure(candidate)
                 bundles = [
                     line.removeprefix("Signed report bundle: ")
                     for line in completed.stdout.splitlines()
