@@ -73,10 +73,111 @@
     .metrics .total-card { background: #dcecdf; }
     .review-summary { cursor: pointer; font-weight: 650; }
     .review-detail { margin: 8px 0 0; color: var(--muted); }
+    .workspace-shell { display: grid; grid-template-columns: 230px minmax(0, 1fr); min-height: 100vh; }
+    .workspace-sidebar { background: #102b23; color: #edf8f1; padding: 36px 18px; }
+    .workspace-brand { display: block; color: inherit; font: 500 1.35rem Georgia, serif; text-decoration: none; padding: 0 12px; }
+    .workspace-sidebar nav { display: grid; gap: 5px; margin-top: 36px; }
+    .workspace-sidebar nav a { display: block; color: #c4d9ce; padding: 10px 12px; border-radius: 8px; text-decoration: none; }
+    .workspace-sidebar nav a:hover { background: #1c4034; color: white; }
+    .workspace-sidebar nav a[aria-current="page"] { background: #dcecdf; color: #14392d; font-weight: 700; }
+    #workspace { width: 100%; max-width: 1440px; padding: clamp(20px, 4vw, 52px); }
+    .hero { background: transparent; color: var(--ink); padding: 0 0 22px; border-radius: 0; border-bottom: 1px solid var(--line); align-items: center; }
+    .hero h1 { font-size: clamp(2rem, 4vw, 3rem); }
+    .hero .muted { color: var(--muted); }
+    .hero #status { color: #754412; }
+    .hero #refresh { color: var(--ink); border-color: var(--line); }
+    .hero #generate { background: var(--green); color: white; }
+    .actions a { color: var(--green); }
+    #workspace .details-grid { display: block; }
+    #workspace:not([data-view="overview"]) #results,
+    #workspace:not([data-view="claims"]) #esg-section,
+    #workspace:not([data-view="credits"]) section[aria-labelledby="credit-title"],
+    #workspace:not([data-view="audit"]) #audit-panel { display: none; }
+    #view-message { color: var(--muted); padding-block: 12px; }
+    @media (max-width: 760px) {
+      .workspace-shell { grid-template-columns: 1fr; }
+      .workspace-sidebar { padding: 16px 12px; }
+      .workspace-sidebar nav { display: flex; flex-wrap: wrap; margin-top: 12px; }
+    }
   </style>
 </head>
-<body>
-  <main>
+<body class="show-landing">
+<style>
+  #landing {
+    min-height: 100svh;
+    display: grid;
+    place-items: center;
+    padding: 28px;
+    background: #071c17;
+    color: #eef9f1;
+  }
+  body.show-landing > :not(#landing):not(script):not(style) {
+    display: none !important;
+  }
+  #landing .landing-inner { width: min(100%, 760px); text-align: center; }
+  #landing h1 {
+    margin: 0;
+    font: 500 clamp(2.6rem, 8vw, 5rem)/1.04 Georgia, serif;
+    letter-spacing: -.04em;
+  }
+  #landing p { color: #b9d0c3; margin: 14px auto 24px; }
+  #landing canvas { display: block; width: 100%; height: clamp(130px, 24vw, 225px); }
+  #enter-workspace {
+    background: #c6efc9;
+    color: #102d21;
+    padding: 13px 24px;
+    border: 0;
+    border-radius: 8px;
+    font-weight: 700;
+    cursor: pointer;
+  }
+  #enter-workspace:hover { background: #e0f9e1; }
+  #landing .landing-stages {
+    display: grid;
+    grid-template-columns: repeat(4, 1fr);
+    margin: -12px 0 28px;
+    padding: 0;
+    list-style: none;
+  }
+  #landing .landing-stages li {
+    padding: 8px 0 0;
+    border-top: 1px solid #315246;
+    color: #9fb9aa;
+    font-size: clamp(.75rem, 2vw, .95rem);
+  }
+  #landing .landing-stages .active {
+    border-top-color: #c6efc9;
+    color: #e8ffeb;
+    font-weight: 650;
+  }
+</style>
+
+<section id="landing" aria-labelledby="landing-title">
+  <div class="landing-inner">
+    <h1 id="landing-title">Carbon Disclosure</h1>
+    <p>Trace emissions, check ESG claims, and verify the signed report.</p>
+    <canvas id="landing-pulse" aria-hidden="true"></canvas>
+    <ol class="landing-stages" aria-label="Disclosure workflow">
+      <li>Capture</li>
+      <li>Check</li>
+      <li>Verify</li>
+      <li>Disclose</li>
+    </ol>
+    <button id="enter-workspace" type="button">Enter workspace</button>
+  </div>
+</section>
+
+  <div class="workspace-shell">
+    <aside class="workspace-sidebar">
+      <a class="workspace-brand" href="#overview">Carbon Disclosure</a>
+      <nav aria-label="Workspace">
+        <a href="#overview" data-view-link="overview">Overview</a>
+        <a href="#claims" data-view-link="claims">ESG Claims</a>
+        <a href="#credits" data-view-link="credits">Carbon Credits</a>
+        <a href="#audit" data-view-link="audit">Audit &amp; Disclosures</a>
+      </nav>
+    </aside>
+    <main id="workspace" data-view="overview">
     <header class="hero">
       <div>
     <h1>Carbon Disclosure</h1>
@@ -91,13 +192,6 @@
       </div>
     </header>
 
-    <nav class="workspace-nav" aria-label="Dashboard sections">
-      <a href="#results">Overview</a>
-      <a href="#review-panel">Open reviews</a>
-      <a href="#esg-section">ESG claims</a>
-      <a href="#credit-title">Carbon credits</a>
-      <a href="#audit-title">Audit &amp; disclosures</a>
-    </nav>
 
     <section id="results" aria-labelledby="overview-title" hidden>
       <h2 id="overview-title" class="section-title">Emissions overview</h2>
@@ -138,9 +232,73 @@
       <p id="audit-download-hint" class="muted">Generate a demo disclosure to download its signed bundle.</p>
       <p><a id="download" href="/api/disclosure/download" hidden>Download signed disclosure</a></p>
     </section>
+      <section class="panel" aria-labelledby="import-title">
+      <h2 id="import-title">Import meter readings</h2>
+      <label for="readings-csv">Meter readings CSV</label>
+      <input id="readings-csv" type="file" accept=".csv,text/csv">
+      <button type="button" id="validate-readings">Validate CSV</button>
+      <button type="button" id="submit-readings" disabled>Submit readings</button>
+      <p id="import-status" role="status"></p>
+      <pre id="import-output" style="white-space: pre-wrap; overflow-wrap: anywhere;"></pre>
+    </section>
+    <section class="panel" aria-labelledby="period-title">
+      <h2 id="period-title">Reporting period</h2>
+      <form id="period-form">
+        <p><label for="period-start">Period start</label>
+          <input id="period-start" placeholder="2026-11-10T00:00:00Z" required></p>
+        <p><label for="period-end">Period end</label>
+          <input id="period-end" placeholder="2026-11-11T00:00:00Z" required></p>
+        <p><label for="period-reading-ids">Reading IDs, if selecting specific records</label>
+          <input id="period-reading-ids" placeholder="Separate IDs with commas"></p>
+        <button id="generate-period" type="submit">Generate period draft</button>
+      </form>
+    </section>
   </main>
+  </div>
 
   <script>
+    const views = {
+      overview: ["Emissions Overview", "results"],
+      claims: ["ESG Claims", "esg-section"],
+      credits: ["Carbon Credits", "credit-title"],
+      audit: ["Audit & Disclosures", "audit-panel"]
+    };
+
+    function showWorkspaceView() {
+      const requested = location.hash.slice(1);
+      const view = Object.hasOwn(views, requested) ? requested : "overview";
+      const workspace = document.getElementById("workspace");
+      workspace.dataset.view = view;
+      workspace.querySelector(".hero h1").textContent = views[view][0];
+
+      for (const link of document.querySelectorAll("[data-view-link]")) {
+        if (link.dataset.viewLink === view) link.setAttribute("aria-current", "page");
+        else link.removeAttribute("aria-current");
+      }
+
+      let message = document.getElementById("view-message");
+      if (!message) {
+        message = document.createElement("p");
+        message.id = "view-message";
+        message.setAttribute("role", "status");
+        workspace.querySelector(".hero").after(message);
+      }
+      const panel = document.getElementById(views[view][1]);
+      message.hidden = view === "overview" || (panel && !panel.hidden);
+      message.textContent = view === "claims"
+        ? "No ESG findings are attached to the loaded report."
+        : "Generate or refresh a disclosure to view its audit details.";
+    }
+
+    window.addEventListener("hashchange", showWorkspaceView);
+    window.addEventListener("DOMContentLoaded", () => {
+      showWorkspaceView();
+      const observer = new MutationObserver(showWorkspaceView);
+      for (const id of ["esg-section", "audit-panel"]) {
+        const panel = document.getElementById(id);
+        if (panel) observer.observe(panel, { attributes: true, attributeFilter: ["hidden"] });
+      }
+    });
     const element = id => document.getElementById(id);
 
     function renderESG(report) {
@@ -201,12 +359,20 @@
       element("audit-panel").hidden = false;
     }
 
-    async function loadReport(generate = false) {
+    async function loadReport(generate = false, period = null) {
       element("refresh").disabled = true;
       element("generate").disabled = true;
-      element("status").textContent = generate ? "Running the backend demo…" : "Loading disclosure…";
+      element("status").textContent = period
+        ? "Generating period draft…"
+        : generate ? "Running the backend demo…" : "Loading disclosure…";
       try {
-        const response = generate
+        const response = period
+          ? await fetch("/api/disclosure/generate-period", {
+              method: "POST",
+              headers: { "Content-Type": "application/json", "X-Exam-Action": "generate-period" },
+              body: JSON.stringify(period)
+            })
+          : generate
           ? await fetch("/api/disclosure/generate-demo", {
               method: "POST",
               headers: { "X-Exam-Action": "generate-demo" }
@@ -217,9 +383,9 @@
 
         element("period").textContent = `${report.period_start} to ${report.period_end}`;
         element("status").textContent = `Report status: ${report.status.replaceAll("_", " ")}`;
-        element("scope1").textContent = report.scope_1_kg_co2e;
-        element("scope2").textContent = report.scope_2_kg_co2e;
-        element("combined").textContent = report.combined_scope_1_and_2_kg_co2e;
+        element("scope1").textContent = report.scope_1_kg_co2e ?? "Unavailable";
+        element("scope2").textContent = report.scope_2_kg_co2e ?? "Unavailable";
+        element("combined").textContent = report.combined_scope_1_and_2_kg_co2e ?? "Unavailable";
 
         const freight = report.scope_3_freight;
         const estimate = freight?.reporting_period_estimate_kg_co2e;
@@ -268,12 +434,13 @@
         renderESG(report.esg_report);
         element("results").hidden = false;
         renderAudit(report);
-        if (generate) {
-          element("download").hidden = false;
-          element("audit-download-hint").hidden = true;
-        }
+        const downloadUrl = period ? report.download_url
+          : generate ? "/api/disclosure/download" : null;
+        if (downloadUrl) element("download").href = downloadUrl;
+        element("download").hidden = !downloadUrl;
+        element("audit-download-hint").hidden = Boolean(downloadUrl);
       } catch (error) {
-        if (!generate) {
+        if (!generate && !period) {
           renderESG(null);
           element("audit-panel").hidden = true;
           element("results").hidden = true;
@@ -321,9 +488,277 @@
       }
     });
 
+    element("period-form").addEventListener("submit", async event => {
+      event.preventDefault();
+      const button = element("generate-period");
+      button.disabled = true;
+      try {
+        await loadReport(false, {
+          start: element("period-start").value.trim(),
+          end: element("period-end").value.trim(),
+          reading_ids: element("period-reading-ids").value.split(",")
+            .map(value => value.trim()).filter(Boolean)
+        });
+      } finally {
+        button.disabled = false;
+      }
+    });
+
     element("refresh").addEventListener("click", () => loadReport());
     element("generate").addEventListener("click", () => loadReport(true));
     loadReport();
   </script>
+
+<script>
+  (() => {
+    const landing = document.getElementById("landing");
+    const canvas = document.getElementById("landing-pulse");
+    const context = canvas.getContext("2d");
+    const reducedMotion = window.matchMedia("(prefers-reduced-motion: reduce)");
+    const stages = landing.querySelectorAll(".landing-stages li");
+    let activeStage = -1;
+    let frame;
+
+    function draw(time = 0) {
+      if (!context || landing.hidden) return;
+
+      const width = canvas.clientWidth;
+      const height = canvas.clientHeight;
+      const scale = window.devicePixelRatio || 1;
+      const pixelWidth = Math.round(width * scale);
+      const pixelHeight = Math.round(height * scale);
+      if (canvas.width !== pixelWidth || canvas.height !== pixelHeight) {
+        canvas.width = pixelWidth;
+        canvas.height = pixelHeight;
+      }
+      context.setTransform(scale, 0, 0, scale, 0, 0);
+      context.clearRect(0, 0, width, height);
+
+      const center = height * 0.55;
+      const amplitude = height * 0.34;
+      const progress = reducedMotion.matches ? 0.5 : (time % 5200) / 5200;
+      const pulse = 0.125 + 0.75 * progress;
+      const stage = reducedMotion.matches ? -1 : Math.min(3, Math.floor(pulse * 4));
+      if (stage !== activeStage) {
+        stages.forEach((item, index) => item.classList.toggle("active", index === stage));
+        activeStage = stage;
+      }
+
+      const points = [
+        [0, 0], [pulse - .105, 0], [pulse - .078, -.12], [pulse - .052, 0],
+        [pulse - .025, .18], [pulse, -1], [pulse + .026, .64],
+        [pulse + .052, -.22], [pulse + .085, 0], [1, 0]
+      ];
+      const gradient = context.createLinearGradient(0, 0, width, 0);
+      gradient.addColorStop(0, "rgba(140, 236, 170, 0)");
+      gradient.addColorStop(.28, "#70c895");
+      gradient.addColorStop(.55, "#c6efc9");
+      gradient.addColorStop(1, "rgba(140, 236, 170, 0)");
+
+      context.beginPath();
+      points.forEach(([x, y], index) => {
+        const plot = index === 0 ? "moveTo" : "lineTo";
+        context[plot](x * width, center + y * amplitude);
+      });
+      context.strokeStyle = gradient;
+      context.lineWidth = 3;
+      context.lineJoin = "round";
+      context.stroke();
+
+      if (!reducedMotion.matches) frame = requestAnimationFrame(draw);
+    }
+
+    document.getElementById("enter-workspace").addEventListener("click", () => {
+      cancelAnimationFrame(frame);
+      landing.hidden = true;
+      document.body.classList.remove("show-landing");
+      const heading = document.querySelector("main h1");
+      if (heading) {
+        heading.tabIndex = -1;
+        heading.focus();
+      }
+    });
+
+    draw();
+  })();
+</script>
+
+<style>
+  body.workflow-layout .workspace-shell { display: block; }
+  body.workflow-layout .workspace-sidebar,
+  body.workflow-layout .workspace-nav { display: none; }
+  body.workflow-layout main { width: min(100%, 960px); margin: 0 auto; }
+  body.workflow-layout .workflow-step {
+    margin: 12px 0;
+    border: 1px solid #d7e1d9;
+    border-radius: 12px;
+    background: white;
+  }
+  body.workflow-layout .workflow-step > summary {
+    cursor: pointer;
+    padding: 15px 18px;
+    color: #172721;
+    font-weight: 650;
+  }
+  body.workflow-layout .workflow-step > section { margin: 0; padding: 0 18px 18px; }
+  body.workflow-layout #workflow #results:not([hidden]),
+  body.workflow-layout #workflow #esg-section:not([hidden]),
+  body.workflow-layout #workflow #audit-panel:not([hidden]),
+  body.workflow-layout #workflow section[aria-labelledby="credit-title"]:not([hidden]) {
+    display: block;
+  }
+  body.workflow-layout #workflow .panel {
+    border: 0;
+    box-shadow: none;
+  }
+  body.workflow-layout #view-message { display: none; }
+</style>
+
+<script>
+  document.addEventListener("DOMContentLoaded", () => {
+    if (document.getElementById("workflow-title")) return;
+    const workspace = document.querySelector("main");
+    const actions = workspace?.querySelector(".actions");
+    const emissions = document.getElementById("results");
+    const claims = document.getElementById("esg-section");
+    const credits = document.querySelector('section[aria-labelledby="credit-title"]');
+    if (!workspace || !emissions || !claims || !credits) return;
+
+    let audit = document.getElementById("audit-panel");
+    if (!audit) {
+      audit = document.createElement("section");
+      audit.id = "audit-panel";
+      const download = document.getElementById("download");
+      if (download) audit.append(download);
+      const note = document.createElement("p");
+      note.textContent = "Run the demo to generate a signed disclosure.";
+      audit.prepend(note);
+    }
+
+    const workflow = document.createElement("section");
+    workflow.id = "workflow";
+    workflow.setAttribute("aria-labelledby", "workflow-title");
+
+    const heading = document.createElement("h2");
+    heading.id = "workflow-title";
+    heading.textContent = "Disclosure workflow";
+    workflow.append(heading);
+
+    const steps = [
+      ["Capture emissions", emissions],
+      ["Check ESG claims", claims],
+      ["Verify the carbon credit", credits],
+      ["Generate and verify the disclosure", audit]
+    ];
+
+    steps.forEach(([label, panel], index) => {
+      const step = document.createElement("details");
+      const title = document.createElement("summary");
+      step.className = "workflow-step";
+      step.open = index === 0;
+      title.textContent = `${index + 1}. ${label}`;
+      step.append(title, panel);
+      workflow.append(step);
+    });
+
+    const run = document.getElementById("generate");
+    if (run) run.textContent = "Run demo";
+    const refresh = document.getElementById("refresh");
+    if (refresh && actions?.contains(refresh)) refresh.hidden = true;
+
+    workspace.append(workflow);
+    document.body.classList.add("workflow-layout");
+  });
+</script>
+
+<style>
+  body.workflow-layout .workspace-shell { display: block; }
+  body.workflow-layout .workspace-sidebar,
+  body.workflow-layout .workspace-nav { display: none; }
+  body.workflow-layout main { width: min(100%, 960px); margin: 0 auto; }
+  body.workflow-layout .workflow-step {
+    margin: 12px 0;
+    border: 1px solid #d7e1d9;
+    border-radius: 12px;
+    background: white;
+  }
+  body.workflow-layout .workflow-step > summary {
+    cursor: pointer;
+    padding: 15px 18px;
+    color: #172721;
+    font-weight: 650;
+  }
+  body.workflow-layout .workflow-step > section { margin: 0; padding: 0 18px 18px; }
+  body.workflow-layout #workflow #results:not([hidden]),
+  body.workflow-layout #workflow #esg-section:not([hidden]),
+  body.workflow-layout #workflow #audit-panel:not([hidden]),
+  body.workflow-layout #workflow section[aria-labelledby="credit-title"]:not([hidden]) {
+    display: block;
+  }
+  body.workflow-layout #workflow .panel {
+    border: 0;
+    box-shadow: none;
+  }
+  body.workflow-layout #view-message { display: none; }
+</style>
+
+
+<script>
+  (() => {
+    const fileInput = document.getElementById("readings-csv");
+    const validate = document.getElementById("validate-readings");
+    const submit = document.getElementById("submit-readings");
+    const status = document.getElementById("import-status");
+    const output = document.getElementById("import-output");
+    let validatedFile = null;
+
+    fileInput.addEventListener("change", () => {
+      validatedFile = null;
+      submit.disabled = true;
+      status.textContent = "";
+      output.textContent = "";
+    });
+
+    async function importReadings(send) {
+      const file = fileInput.files[0];
+      if (!file || (send && file !== validatedFile)) {
+        status.textContent = "Select and validate a CSV first.";
+        return;
+      }
+      if (file.size > 262144 || file.size === 0) {
+        status.textContent = "Choose a non-empty CSV up to 256 KiB.";
+        return;
+      }
+
+      validatedFile = null;
+      fileInput.disabled = validate.disabled = submit.disabled = true;
+      status.textContent = send ? "Submitting readings…" : "Validating readings…";
+      output.textContent = "";
+
+      try {
+        const response = await fetch(send ? "/api/readings/submit" : "/api/readings/validate", {
+          method: "POST",
+          headers: { "Content-Type": "text/csv", "X-Exam-Action": "import-readings" },
+          body: file
+        });
+        const result = await response.json();
+        output.textContent = result.output || "";
+        if (!response.ok) throw new Error(result.error || "Import failed");
+        if (!send) validatedFile = file;
+        status.textContent = send
+          ? "Submitted to MQTT. Check the worker for processing results."
+          : "Validation passed. Review the calculations before submitting.";
+      } catch (error) {
+        status.textContent = error.message;
+      } finally {
+        fileInput.disabled = validate.disabled = false;
+        submit.disabled = validatedFile === null;
+      }
+    }
+
+    validate.addEventListener("click", () => importReadings(false));
+    submit.addEventListener("click", () => importReadings(true));
+  })();
+</script>
 </body>
 </html>

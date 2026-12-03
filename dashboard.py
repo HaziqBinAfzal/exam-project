@@ -4,9 +4,13 @@ import json
 import zipfile
 import re
 import subprocess
+import sys
+from tempfile import TemporaryDirectory
 from threading import Lock
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
+
+from save_period_disclosure import REPORTS, save_disclosure, verify_export
 
 
 def serve_dashboard(report_path):
@@ -30,6 +34,8 @@ def serve_dashboard(report_path):
         def do_GET(self):
             if self.path.startswith("/api/credits/"):
                 self.lookup_credit(self.path.removeprefix("/api/credits/"))
+            elif self.path.startswith("/api/disclosures/"):
+                self.download_period_draft(self.path.removeprefix("/api/disclosures/"))
             elif self.path == "/api/disclosure/download":
                 self.download_disclosure()
             elif self.path == "/":
@@ -115,7 +121,154 @@ exec peer chaincode query -C carboncredits -n carboncredits -c "$1"
                 download_name="signed-disclosure.zip",
             )
 
+        def import_readings(self, submit):
+            self.close_connection = True
+            content_type = "application/json"
+
+            def reply(status, **result):
+                self.respond(status, content_type, json.dumps(result).encode("utf-8"))
+
+            if (
+                self.headers.get("Host") != "127.0.0.1:18088"
+                or self.headers.get("Origin") != "http://127.0.0.1:18088"
+                or self.headers.get("X-Exam-Action") != "import-readings"
+            ):
+                reply(403, error="Request not allowed")
+                return
+
+            try:
+                size = int(self.headers.get("Content-Length", "0"))
+            except ValueError:
+                size = 0
+            if not 0 < size <= 262_144 or self.headers.get_content_type() != "text/csv":
+                reply(400, error="Upload a CSV file up to 256 KiB")
+                return
+
+            try:
+                self.connection.settimeout(10)
+                payload = self.rfile.read(size)
+                if len(payload) != size:
+                    reply(400, error="Incomplete CSV upload")
+                    return
+                with TemporaryDirectory() as directory:
+                    upload = Path(directory) / "readings.csv"
+                    upload.write_bytes(payload)
+                    command = [sys.executable, "-B", str(root / "import_meter_csv.py"), str(upload)]
+                    if submit:
+                        command.append("--submit")
+                    result = subprocess.run(
+                        command, cwd=root, capture_output=True, text=True, timeout=90
+                    )
+            except subprocess.TimeoutExpired:
+                reply(504, error="Import timed out. Check the worker before resubmitting.")
+                return
+            except OSError:
+                reply(503, error="Could not process the CSV upload")
+                return
+
+            if result.returncode:
+                reply(422, error=result.stderr.strip(), output=result.stdout.strip())
+                return
+            reply(200, output=result.stdout.strip())
+
+        def download_period_draft(self, resource):
+            if self.headers.get("Host") != "127.0.0.1:18088":
+                self.send_error(403)
+                return
+
+            match = re.fullmatch(r"([a-f0-9]{64})/download", resource)
+            if not match:
+                self.send_error(404)
+                return
+
+            version = match.group(1)
+            directory = REPORTS / version
+            if not directory.is_dir():
+                self.send_error(404)
+                return
+
+            try:
+                verify_export(directory)
+                archive = io.BytesIO()
+                with zipfile.ZipFile(archive, "w", compression=zipfile.ZIP_DEFLATED) as package:
+                    for name in ("disclosure.json", "disclosure.sha256", "disclosure.sig"):
+                        package.writestr(name, (directory / name).read_bytes())
+            except (OSError, subprocess.SubprocessError) as error:
+                self.log_error("Period disclosure export failed: %s", error)
+                self.send_error(503, "Signed period disclosure is unavailable")
+                return
+
+            self.respond(
+                200, "application/zip", archive.getvalue(),
+                download_name=f"disclosure-{version[:12]}.zip",
+            )
+
+        def generate_period_draft(self):
+            self.close_connection = True
+
+            def reply(status, data):
+                self.respond(status, "application/json", json.dumps(data).encode("utf-8"))
+
+            if (
+                self.headers.get("Host") != "127.0.0.1:18088"
+                or self.headers.get("Origin") != "http://127.0.0.1:18088"
+                or self.headers.get("X-Exam-Action") != "generate-period"
+            ):
+                reply(403, {"error": "Request not allowed"})
+                return
+
+            try:
+                size = int(self.headers.get("Content-Length", "0"))
+                if not 0 < size <= 4096 or self.headers.get_content_type() != "application/json":
+                    raise ValueError("Expected a small JSON request")
+                self.connection.settimeout(10)
+                payload = json.loads(self.rfile.read(size))
+                dates = [payload["start"], payload["end"]]
+                reading_ids = payload.get("reading_ids", [])
+                if any(not isinstance(date, str) or len(date) > 40 for date in dates):
+                    raise ValueError("Expected two timezone-aware reporting dates")
+                if not isinstance(reading_ids, list) or len(reading_ids) > 50 or any(
+                    not isinstance(value, str) or not re.fullmatch(r"[A-Za-z0-9_-]{1,100}", value)
+                    for value in reading_ids
+                ):
+                    raise ValueError("Invalid reading ID selection")
+            except (KeyError, TypeError, ValueError, AttributeError, OSError) as error:
+                reply(400, {"error": str(error)})
+                return
+
+            command = [sys.executable, "-B", str(root / "report_from_accepted_readings.py")]
+            command.extend(f"--reading-id={value}" for value in reading_ids)
+            command.extend(["--", *dates])
+            try:
+                result = subprocess.run(
+                    command, cwd=root, capture_output=True, text=True, timeout=60
+                )
+                if result.returncode:
+                    error = result.stderr.strip().splitlines()
+                    reply(422, {"error": error[-1] if error else "Period draft could not be generated"})
+                    return
+                draft = json.loads(result.stdout)
+                with TemporaryDirectory() as directory:
+                    draft_path = Path(directory) / "disclosure.json"
+                    draft_path.write_bytes(result.stdout.encode("utf-8"))
+                    saved = save_disclosure(draft_path)
+                reply(200, {
+                    **draft,
+                    "report_version": saved.name,
+                    "download_url": f"/api/disclosures/{saved.name}/download",
+                })
+            except (OSError, ValueError, subprocess.SubprocessError):
+                reply(503, {"error": "Period draft generation is unavailable"})
+
         def do_POST(self):
+            if self.path == "/api/disclosure/generate-period":
+                self.generate_period_draft()
+                return
+
+            if self.path in ("/api/readings/validate", "/api/readings/submit"):
+                self.import_readings(submit=self.path.endswith("/submit"))
+                return
+
             nonlocal latest_report_path, latest_bundle_path
             if self.path != "/api/disclosure/generate-demo":
                 self.send_error(404)

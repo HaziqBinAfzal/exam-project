@@ -1,6 +1,8 @@
 import json
 import sys
 
+from emissions_factors import select_factor
+
 from scope1_evidence import build_scope1_evidence
 
 
@@ -21,6 +23,7 @@ def main():
             "kg_co2e_per_litre": "2.50",
             "source": "illustrative test fixture",
         }
+        factor = select_factor(reading, factor, "kg_co2e_per_litre")
         evidence = build_scope1_evidence(reading, factor)
     except ValueError as error:
         print(f"Fuel reading rejected: {error}", file=sys.stderr)
